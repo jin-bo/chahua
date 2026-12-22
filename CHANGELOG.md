@@ -5,6 +5,10 @@
 
 ## [Unreleased]
 
+## [0.1.14] - 2026-12-22
+
+详见 [`docs/releases/v0.1.14.md`](docs/releases/v0.1.14.md)。
+
 ### Changed
 - **P22 Agentao 0.5.18 → 0.6.0**（2026-12-22，详见 [`docs/P22-Agentao-0.6.0-升级.md`](docs/P22-Agentao-0.6.0-升级.md)）：依赖改为 `agentao>=0.6.0,<0.7`，锁文件只有 agentao 一项变化。适配两处上游变化：① 直接构造的 `Agentao` 默认不再信任工作目录，persona `skills/` 会被静默跳过，现只对技能显式放行；② 长期记忆由 SQLite 改为 Markdown 文件，现落在茶客自己的 `.agentao/memory/`，茶客之间不共享。**旧 `memory.db` 不会自动导入，也不会被删除**。切换 isolation 或搬动房间目录后，保留旧记忆须把 `.md` 内容并入新目录的 `memory/user.md`，界面提示已同步。上游默认上下文窗口由 200K 变为 256K。**不兼容 / 安全**：茶客目录里的 `.agentao/mcp.json` 不再加载——有写权限的茶客能写这个文件，重建房间时其中的命令会自动执行（旧版也有此问题）；手工写在那里的 MCP 请移到 `room.toml` 的 `[[guest.extra_mcp_servers]]`。测试 1665 → 1670。**验收**：桌面壳开发模式接真实 LLM，茶客回复、记忆跨重启、persona 技能加载均通过。**未验**：出包、Windows。
 
