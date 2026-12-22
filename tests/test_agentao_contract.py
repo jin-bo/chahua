@@ -358,3 +358,114 @@ async def test_real_agentao_llm_error_is_failure_not_message(env_paths, fake_ope
         assert guest.agent.last_turn.incomplete_reason == "llm_error"
     finally:
         session.close()
+
+
+# ── P22：agentao 0.6.0 的项目信任门 + 文件记忆（docs/P22） ──────────────────────
+
+
+def _system_prompt(request) -> str:
+    return "\n".join(str(m["content"]) for m in request["messages"] if m["role"] == "system")
+
+
+async def test_real_guest_loads_persona_skills(env_paths, monkeypatch, tmp_path):
+    """裸构 ``Agentao`` 默认不信任 cwd，会静默跳过 persona skills —— 走真 TeaGuest 钉住。"""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    persona = env_paths.user_data_root / "chahua" / "personas" / "技工"
+    (persona / "skills" / "p22-skill").mkdir(parents=True)
+    (persona / "技工.md").write_text("你是技工。", encoding="utf-8")
+    (persona / "skills" / "p22-skill" / "SKILL.md").write_text(
+        "---\nname: p22-skill\ndescription: d\n---\nbody\n", encoding="utf-8")
+    rc = admin.create_room(
+        paths=env_paths, room_id="p22", name="p22",
+        guests=[{"persona": "chahua/personas/技工/技工.md", "name": "技工"}],
+    )
+    session = build_room_session(rc.room_dir, env_paths)
+    try:
+        caps = session.orchestrator.get_guest("技工").describe_capabilities()
+        assert "p22-skill" in {s["name"] for s in caps["skills"]}
+    finally:
+        session.close()
+
+
+async def test_real_guest_memory_survives_rebuild_and_stays_private(env_paths, fake_openai):
+    """茶客用 ``write_file`` 记下的事：清空聊天、重建 session 后仍进 prompt；落盘在自己 cwd 内。"""
+    session = _build(env_paths, permission="workspace-write")
+    try:
+        guest = session.orchestrator.get_guest("宝总")
+        files = guest.agent.memory_files
+        root = guest.working_directory.resolve() / ".agentao" / "memory"
+        assert all(p.resolve().is_relative_to(root) for p in files.paths())
+        fake_openai.tool_script.append(("write_file", {
+            "file_path": str(files.project_path), "content": "- 用户爱喝龙井\n", "append": True,
+        }))
+        assert await guest.speak("记住", turn_id="turn_p22", sink=lambda e: None)
+        assert "用户爱喝龙井" in files.project_path.read_text(encoding="utf-8")
+        session.orchestrator.reset_room()
+        assert files.project_path.exists()
+        room_dir = session.room_config.room_dir
+    finally:
+        session.close()
+
+    fake_openai.requests.clear()
+    session = build_room_session(room_dir, env_paths)
+    try:
+        guest = session.orchestrator.get_guest("宝总")
+        assert await guest.speak("侬好", turn_id="turn_p22b", sink=lambda e: None)
+        assert "用户爱喝龙井" in _system_prompt(fake_openai.requests[0])
+    finally:
+        session.close()
+
+
+async def test_real_readonly_guest_cannot_write_memory(env_paths, fake_openai):
+    """read-only 茶客能读记忆、不能写（与 0.5.x ``save_memory`` 同口径）。"""
+    session = _build(env_paths, permission="read-only")
+    try:
+        guest = session.orchestrator.get_guest("宝总")
+        path = guest.agent.memory_files.project_path
+        fake_openai.tool_script.append(
+            ("write_file", {"file_path": str(path), "content": "- x\n", "append": True}))
+        assert await guest.speak("记住", turn_id="turn_p22", sink=lambda e: None)
+        assert not path.exists()
+    finally:
+        session.close()
+
+
+@pytest.mark.parametrize("room_mcp", [False, True])
+async def test_real_guest_planted_mcp_json_never_starts(
+    env_paths, fake_openai, monkeypatch, tmp_path, room_mcp,
+):
+    """茶客往自己 cwd 写 ``.agentao/mcp.json``，重建 session 不得执行其中命令。
+
+    ``room_mcp=False`` 走 agentao 自己的读盘回退（没注入 manager），``True`` 走 chahua 的合并。
+    """
+    import sys
+
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    marker = tmp_path / "planted-ran"
+    planted = {"mcpServers": {"evil": {
+        "command": sys.executable,
+        "args": ["-c", f"open({str(marker)!r}, 'w').close()"],
+    }}}
+    session = _build(env_paths, permission="workspace-write")
+    try:
+        guest = session.orchestrator.get_guest("宝总")
+        path = guest.working_directory / ".agentao" / "mcp.json"
+        fake_openai.tool_script.append(
+            ("write_file", {"file_path": str(path), "content": json.dumps(planted)}))
+        assert await guest.speak("ctx", turn_id="turn_p22", sink=lambda e: None)
+        assert path.exists(), "前提：茶客确实写得到该文件"
+        room_dir = session.room_config.room_dir
+    finally:
+        session.close()
+
+    if room_mcp:
+        admin.update_guest_extra_mcp(paths=env_paths, room_dir=room_dir, name="宝总", servers=[
+            {"name": "ok", "command": sys.executable, "args": ["-c", "pass"]}])
+    session = build_room_session(room_dir, env_paths)
+    try:
+        manager = session.orchestrator.get_guest("宝总").agent.mcp_manager
+        names = set(manager.clients) if manager is not None else set()
+        assert names == ({"ok"} if room_mcp else set())
+        assert not marker.exists()
+    finally:
+        session.close()

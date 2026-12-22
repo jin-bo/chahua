@@ -78,7 +78,8 @@ def test_reset_room_isolates_clear_history_exception(env_paths, caplog):
 
 
 def test_reset_room_does_not_touch_memory_db(env_paths, tmp_path):
-    """``clear_history()`` 是进程内操作，不能动 ``<workdir>/.agentao/memory.db``。
+    """``clear_history()`` 是进程内操作，不能动 ``<workdir>/.agentao/`` 下的旧 ``memory.db``
+    （P22 起的 Markdown 记忆见 ``test_agentao_contract.py``）。
 
     跨重启长期记忆（人设印象 / 自有笔记）必须保留——这是"清空聊天 ≠ 重置茶客认知"
     的承重墙。

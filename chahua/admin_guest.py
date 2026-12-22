@@ -206,8 +206,8 @@ def update_guest_isolation(
     """改一位茶客的 ``isolation``（``"room"`` / ``"global"`` 二选一）。
 
     切换会改变工作目录路径：``room`` → ``<room_dir>/guests/<name>/``；``global`` →
-    ``<user_data_root>/guests/<name>/``。旧路径下的 ``.agentao/memory.db`` /
-    ``sessions/`` **不会自动迁移**（设计 §2.5：单机本地、用户最懂自己的 .agentao
+    ``<user_data_root>/guests/<name>/``。旧路径下的 ``.agentao/memory/``
+    **不会自动迁移**（设计 §2.5：单机本地、用户最懂自己的 .agentao
     干净不干净；自动迁移要处理"两边都有"的 ambiguity 复杂度不值）。
 
     名字不在册 → :class:`ValueError`；isolation 非法 → :class:`RoomConfigError`。

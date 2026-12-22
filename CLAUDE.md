@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 常用命令
 
 ```bash
-uv sync                                       # Python 依赖（按 pyproject.toml 拉 agentao≥0.5.18,<0.6）
+uv sync                                       # Python 依赖（按 pyproject.toml 拉 agentao≥0.6.0,<0.7）
 uv run chahua                                 # CLI（默认入 rooms/p1-test）
 uv run chahua --room rooms/p3-黄河路
 uv run chahua-server --host 127.0.0.1 --port 7860 --room rooms/p3-黄河路  # 独跑 sidecar
@@ -100,7 +100,7 @@ Electron main (Node)  ─ spawn ─→  chahua-server (Python sidecar)
 - **API key 永不进 toml / envelope**。toml 最多写 `api_key_env`；envelope 只下发 `api_key_env` 名 + `api_key_ready` bool。
 - **P15 desktop 登录态注入 LLM 凭证：纯 env、绝不写 toml、绝不进日志**。`set_llm_credentials`（前台房专用，严格白名单 `{provider, model, base_url?, api_key, api_format?, prompt_cache?}`）只改 `os.environ` → cancel 全前台 → `_replace_session` 热重建；改 env 前快照旧值，失败 / 异常逐个回滚 + 保留旧 session。粒度只动「房间默认」，显式 LLM section 钉住。raw key 只活在进程 environ（`api_key` 校验 `redact=True`；`base_url` 日志剥到 `scheme://host`）。启动期凭证是硬依赖：host 必须 spawn 前注入全套 LLM env。详见 `docs/P15-桌面登录态自动注入 LLM 配置.md` + `docs/INVARIANTS.md §P15`。
 - **`[[guest.extra_mcp_servers]]` 自动信任，persona sidecar `mcp.json` 走 trust 门**。前者用户手写=意图；后者可能 GitHub 导入任意可执行须 UI 勾选。同名房间级覆盖 persona。
-- **isolation 切换不自动迁移记忆**。`isolation` 决定茶客 cwd；切换后旧路径 `.agentao/memory.db` / `sessions/` 原样保留。
+- **isolation 切换不自动迁移记忆**。`isolation` 决定茶客 cwd；切换后旧路径 `.agentao/memory/` 原样保留；文件名含 cwd 路径哈希，直接复制目录不生效（P22）。
 
 ### 发言权重与手动模式（P16）
 
@@ -191,7 +191,7 @@ Electron main (Node)  ─ spawn ─→  chahua-server (Python sidecar)
 - **历史详情统一 evict + 还原索引行**：`MAX_TURNS_IN_MEMORY=50` 实时+历史共用，索引行常驻不 evict。
 - **rotation 按 turn_id 整组删 + 失败永不阻断**；触发点固定 `__init__` 末尾 + `flush_turn` 成功后两处，`_turn_count` 内存计数即权威；`max_turns=0` 关 rotation 不关 debug、负数 → `RoomConfigError`。
 - **`max_turns` 配置闭环必经四点**（config 定义 → session 装 → admin + toml 回写 → 本不变量），漏一点字段被静默吞。
-- **`clear_room` 同步擦 debug 取证 + 清茶客 `agent.clear_history()`**（盘上 `memory.db` 不动，异常按茶客隔离 WARN）。
+- **`clear_room` 同步擦 debug 取证 + 清茶客 `agent.clear_history()`**（盘上 `.agentao/memory/` 不动，异常按茶客隔离 WARN）。
 
 ### 切房与后台 runtime（P9）
 
@@ -261,6 +261,14 @@ Electron main (Node)  ─ spawn ─→  chahua-server (Python sidecar)
 - **缓存判据是构建指纹不是"文件存在"**（锁文件 / chahua 构建输入 / python 版本 / OS·架构 / 脚本自身 / agentao 来源）；**`bundle-manifest.json` 只在 `pip check` + 版本断言 + sidecar 启动全过后才写**，半截产物永不命中缓存。删旧 bundle 前先 `uv lock --check`。
 - **出包必过 `npm run check:bundle`**：`agentaoSource=="lock"` ∧ agentao 版本 == 锁定版 ∧ bundle 内 chahua 版本与 `app/package.json` 同版（`-dev` ↔ `.dev0` 归一化，只去一半后缀也拦）。挂 `build:mac{,:arm64,:x64}` / `build:win`；**`build:dir` 不挡**。
 
+### 茶客工作目录信任与长期记忆（P22）
+
+承重契约见 `docs/P22-Agentao-0.6.0-升级.md` + `docs/INVARIANTS.md §9.x P22`，改不变量两处同步。
+
+- **茶客 cwd 只对技能受信任（`guest.py::_workdir_skill_manager`），`<cwd>/.agentao/mcp.json` 一律不加载**：该文件茶客自己写得到，加载即下次装配自动执行。`Agentao(...)` 与 `load_mcp_config(...)` 两处都须显式 `untrusted`，禁止整体 `trusted`。
+- **必传 `memory_dir=<茶客 cwd>/.agentao/memory`**：不传即不落盘；**禁用上游默认根 `~/.agentao/memory`**（`user.md` 会让所有茶客共享记忆）。
+- **旧 `memory.db` 不自动导入、不删除**。
+
 ### 茶客调用消耗取证（P20）
 
 承重契约见 `docs/P20-茶客调用消耗取证.md` + `docs/INVARIANTS.md §9.x P20`，改不变量两处同步。
@@ -274,7 +282,7 @@ Electron main (Node)  ─ spawn ─→  chahua-server (Python sidecar)
 
 承重契约见 `docs/P17-只读长期记忆-GuanLan-MCP.md`，改不变量两处同步。
 
-- **纯只读消费，chahua 不碰 GuanLan 写路径**。写入策展全在 chahua 外（人工 `guanlan ingest`）；是第三层记忆，正交于会话窗口与茶客私有 `.agentao/memory.db`。
+- **纯只读消费，chahua 不碰 GuanLan 写路径**。写入策展全在 chahua 外（人工 `guanlan ingest`）；是第三层记忆，正交于会话窗口与茶客私有 `.agentao/memory/`。
 - **主线 agent-pull：persona `mcp.json` 裸 `url`（agentao ≥0.4.14 默认按 Streamable HTTP 连）+ trust 门**；`[[guest.extra_mcp_servers]]` 白名单仍 stdio-only。
 - **召回成本靠现有不变量有界**：只在胜出茶客 `speak()` 发生，打分从不调工具。
 - **read-only 茶客调 MCP 需 server `trust` + 工具 `readOnlyHint` 两半齐**（agentao `is_read_only`）。`trust` 由 chahua 对过了信任门的 persona server 默认补上（`_merged_mcp_configs`），`readOnlyHint` 只能 server 自报——缺注解被拦成 `denied by permission engine`，茶客照常流畅作答但从没读到库；验收看调试抽屉工具调用 `ok` 不看「调了」。

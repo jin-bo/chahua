@@ -279,7 +279,7 @@ class Orchestrator:
         - 进程内对话窗口 = ``agent.messages`` —— 跨 ``arun`` 累加的 user / assistant
           列表，**必须随 clear 同步清**。否则下一次发言时 LLM 看到的是"clear 前全部
           对话 + onboarding 重新介绍房间"，前后矛盾，茶客容易出戏。
-        - 跨重启长期记忆 = ``<workdir>/.agentao/memory.db`` —— ``clear_history()`` 不
+        - 跨重启长期记忆 = ``<workdir>/.agentao/memory/`` —— ``clear_history()`` 不
           动盘，所以茶客对用户的人设印象 / 自有笔记仍保留，与"清空聊天 ≠ 重置茶客
           认知"的语义一致。
 

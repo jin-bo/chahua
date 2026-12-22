@@ -219,13 +219,13 @@ export function createGuestSettings({ isConnected, send, setStatus }) {
       window.alert(diff.error);
       return;
     }
-    // 设计 §2.5：isolation 切换会改 cwd，旧 .agentao/memory.db 不自动迁移。
+    // 设计 §2.5：isolation 切换会改 cwd，旧 .agentao/memory/ 不自动迁移（文件名含路径哈希，直接 cp 不生效）。
     const isoChange = diff.payloads.find((p) => p.type === Inbound.UPDATE_GUEST_ISOLATION);
     if (isoChange) {
       const ok = window.confirm(
         `把「${openedGuest.name}」切到 ${isoChange.isolation} 隔离？\n\n` +
-          "切换会改变工作目录路径。已有的 .agentao/memory.db / sessions/ 不会自动迁移，" +
-          "保留旧记忆请先手动 cp 老路径到新路径；否则茶客从空白起步。",
+          "切换会改变工作目录路径。已有的 .agentao/memory/ 不会自动迁移，" +
+          "保留旧记忆请把其中 .md 的内容并入新路径的 .agentao/memory/user.md；否则茶客从空白起步。",
       );
       if (!ok) return;
     }
