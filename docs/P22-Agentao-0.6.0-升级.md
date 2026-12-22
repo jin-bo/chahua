@@ -1,6 +1,6 @@
 # P22 Agentao 0.5.18 → 0.6.0 升级
 
-> 状态：代码与自动化测试已完成（分支 `chore/p22-agentao-0.6.0`）；未验项见 §5。不 bump `schema_version`。
+> 状态：已合入 main（PR #64，2026-12-22）；未验项见 §5。不 bump `schema_version`。
 
 ## 1. 依赖
 
@@ -48,6 +48,7 @@
 ## 5. 验收
 
 - 自动化：见 CHANGELOG。新增真栈用例：persona skills 可见、记忆跨清空与重建仍在且落在茶客目录内、read-only 不能写记忆、茶客自写的 `mcp.json` 重建后不执行。
-- **未验**：真实 LLM、Electron 桌面壳、`build:python` + `check:bundle`、Windows。
+- 人工（macOS，Electron 桌面壳开发模式 + 真实 LLM，由维护者执行）：茶客正常回复；有写权限的茶客记住的事重启后仍在；带技能的茶客 `/skills` 列出其技能。
+- **未验**：`build:python` + `check:bundle` 出包、Windows。
 
 回滚：恢复 `pyproject.toml` / `uv.lock` / `guest.py` 后重装。旧版重新读取原 `memory.db`，看不到 0.6.0 期间写的 Markdown 记忆。
