@@ -30,6 +30,8 @@ from agentao.mcp import load_mcp_config
 from agentao.mcp.config import expand_env_vars
 from agentao.paths import user_root
 from agentao.permissions import PermissionEngine
+from agentao.skills.manager import SkillManager
+from agentao.trust import decide as decide_trust
 
 from .agent_run_tools import StartAgentRun, register_agent_run_tools
 from .debug_recorder import NOOP_RECORDER, TurnRecorder
@@ -112,6 +114,19 @@ def _expand_mcp_server(server_name: str, cfg: dict) -> dict:
     return out
 
 
+def _workdir_skill_manager(working_directory: Path) -> SkillManager:
+    """P22：只对**技能**信任茶客 cwd 的 SkillManager。
+
+    agentao 裸构默认不信任 cwd，会静默跳过 ``<wd>/.agentao/skills``（persona 技能落点）。
+    不能改用 ``Agentao(project_trust="trusted")``：那会连 ``<wd>/.agentao/mcp.json`` 一起
+    放行，而茶客自己写得到该文件 —— 等于让茶客给自己登记一条下次装配时自动执行的命令。
+    """
+    return SkillManager(
+        working_directory=working_directory,
+        project_trust=decide_trust(working_directory, mode="trusted"),
+    )
+
+
 def _merged_mcp_configs(
     working_directory: Path,
     persona_servers: Optional[dict],
@@ -119,7 +134,8 @@ def _merged_mcp_configs(
 ) -> dict:
     """Overlay 三档 MCP 来源 → 单一 dict 喂 :class:`agentao.Agentao`：
 
-    1. agentao 文件加载（``<workdir>/.agentao/mcp.json`` + ``~/.agentao/mcp.json``）。
+    1. 用户级 ``~/.agentao/mcp.json``。茶客 cwd 的 ``.agentao/mcp.json`` **不加载**（P22）：
+       茶客自己写得到它。
     2. persona sidecar mcp（trust 门控已在 :func:`chahua.session._build_guests` 处生效 ——
        未受信任时 ``persona_servers`` 是 ``None``）。
     3. 房间级 ``[[guest.extra_mcp_servers]]`` —— 用户手写在自己 room.toml 里，等价用户
@@ -137,6 +153,7 @@ def _merged_mcp_configs(
         configs = load_mcp_config(
             project_root=working_directory,
             user_root=user_root(),
+            project_trust=decide_trust(working_directory, mode="untrusted"),
         )
     except Exception:
         _log.exception("Failed to load MCP config for %s", working_directory)
@@ -260,6 +277,13 @@ class TeaGuest:
             transport=self._transport,
             permission_engine=permission_engine,
             mcp_manager=mcp_manager,
+            # P22：显式 untrusted —— 上面没有任何 MCP 配置时 ``mcp_manager`` 是 None，agentao
+            # 会自己去读 ``<cwd>/.agentao/mcp.json``，这道门必须在这里也关上。
+            project_trust="untrusted",
+            skill_manager=_workdir_skill_manager(self.working_directory),
+            # P22：0.6.0 起不传 memory_dir 就不落盘。必须是茶客私有目录 —— 上游默认根
+            # ``~/.agentao/memory`` 的 user.md 会让所有茶客共享一份记忆。
+            memory_dir=self.working_directory / ".agentao" / "memory",
         )
 
         # tool_runner 是 Agentao.__init__ 里装的，read-only 拦截必须在那之后才能套上。

@@ -166,7 +166,7 @@ async def test_real_client_connect_failure_reports_error_and_tears_down():
     assert thread is not None and not thread.is_alive()
 
 
-def test_merged_mcp_configs_preserves_file_loaded_and_overlays_persona(
+def test_merged_mcp_configs_keeps_user_file_drops_cwd_file_overlays_persona(
     tmp_path, monkeypatch
 ):
     monkeypatch.setattr("pathlib.Path.home", lambda: tmp_path / "home")
@@ -207,7 +207,8 @@ def test_merged_mcp_configs_preserves_file_loaded_and_overlays_persona(
     )
 
     assert merged["user"]["command"] == "user-cmd"
-    assert merged["project"]["command"] == "project-cmd"
+    # P22：茶客 cwd 的 mcp.json 茶客自己写得到，一律不加载
+    assert "project" not in merged
     assert merged["persona"] == {"command": "persona-cmd", "trust": True}
     assert merged["shared"] == {"command": "persona-shared", "trust": False}
 

@@ -71,7 +71,7 @@ guest = Agentao(
 - `working_directory` 各自独立 → memory.db / sessions / tool-outputs 天然隔离。
 - `project_instructions=` 直接注入人格，无需在磁盘上铺 `AGENTAO.md`。
 - 不同茶客挂不同 `LLMClient` → 不同 provider / model（宝总=Claude、玲子=GPT、爷叔=本地模型……）。
-- **per-guest MCP server 也天然分流**：agentao 默认从 `<working_directory>/.agentao/mcp.json` 读 MCP 配置，所以宝总连一组工具、汪小姐连另一组，互不污染。无需 room.toml 显式配置（room.toml 的 `extra_mcp_servers` 是 P4 才接的 toml 层 override，见 §6 / §8）。
+- **per-guest MCP server 也天然分流**：每位茶客各持自己的 MCP 配置，来源是 persona `mcp.json`（走信任门）与 `room.toml` 的 `[[guest.extra_mcp_servers]]`，宝总连一组工具、汪小姐连另一组，互不污染。茶客 cwd 的 `.agentao/mcp.json` 自 P22 起不加载（茶客自己写得到它）。
 
 ### 3.2 上下文喂养（群聊的核心难点）
 
@@ -313,12 +313,10 @@ App 首次启动 / README / "关于" 页面要明文说清楚：所有聊天数�
 | `rooms/<room>/transcript.jsonl` | 房间公共发言记录 | 跟着房间走 |
 | `rooms/<room>/summary.jsonl` | 房间近期摘要 | 跟着房间走 |
 | `rooms/<room>/share/` | 房间共享文件（UI 上传落这里，所有茶客 `<work_dir>/share` 软链到此） | 跟着房间走 |
-| `rooms/<room>/guests/<name>/.agentao/memory.db` | `isolation=room` 茶客的私有长期记忆 | 跟着房间走 |
+| `rooms/<room>/guests/<name>/.agentao/memory/` | `isolation=room` 茶客的私有长期记忆 | 跟着房间走 |
 | `rooms/<room>/guests/<name>/.agentao/sessions/` | 该茶客在该房间的 agentao 会话历史 | 跟着房间走 |
-| `rooms/<room>/guests/<name>/.agentao/mcp.json` | 该茶客在该房间连哪些 MCP server（手编，agentao 默认读这） | 跟着房间走 |
-| `guests/<name>/.agentao/memory.db` | `isolation=global` 茶客的私有长期记忆 | **跨房间长期存在**，不随任何房间删除 |
+| `guests/<name>/.agentao/memory/` | `isolation=global` 茶客的私有长期记忆 | **跨房间长期存在**，不随任何房间删除 |
 | `guests/<name>/.agentao/sessions/` | global 茶客的 agentao 会话历史 | 同上 |
-| `guests/<name>/.agentao/mcp.json` | global 茶客的 MCP server 配置 | 同上 |
 
 #### 3.7.2 删除语义
 
@@ -633,7 +631,7 @@ permission = "read-only"
 - **LLM section all-or-nothing**：`[scoring]` / `[summary]` / `[[guest]]` LLM 字段三件套，`base_url` / `api_key_env` 不能单独出现，必须同写 `model`。
 - **API key 不进 toml**：最大让步是 `api_key_env = "VAR_NAME"`。room.toml 经常被 commit / 截图，落明文回不来。
 - **`[[guest.extra_mcp_servers]]` 自动信任**：用户在自己 toml 里手写 = 用户意图。persona sidecar `mcp.json`（GitHub 导入的 `command` 可任意）走 UI trust 门控；两套口径不对称。
-- **`isolation` 切换不自动迁移**：旧 cwd 下的 `.agentao/memory.db` / `sessions/` 保持原样，UI 切换前 confirm 提醒。
+- **`isolation` 切换不自动迁移**：旧 cwd 下的 `.agentao/memory/` 保持原样，UI 切换前 confirm 提醒。
 
 `config.py` 读这个文件，为每个 `[[guest]]` 装配一个 `TeaGuest`（= `Agentao` 实例 + 人格 + per-guest `LLMClient` + 对应 `PermissionEngine` + `working_directory`）。`[scoring]` / `[summary]` 各走自己 spec；缺 section 走 fallback 链（`[summary]` → `[scoring]` → 房间默认）。
 

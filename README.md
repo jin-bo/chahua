@@ -10,7 +10,7 @@
 ## Quick Start
 
 ```bash
-# 1. python 依赖（uv 按 pyproject.toml 从 PyPI 拉 agentao ≥0.5.3,<0.6）
+# 1. python 依赖（uv 按 pyproject.toml 从 PyPI 拉 agentao ≥0.6.0,<0.7）
 uv sync
 
 # 2. LLM 凭据（任何 OpenAI-兼容 API 都行）
@@ -94,7 +94,7 @@ transcript / cursor / summary 持久化保留。
 - `rooms/<room>/summary.jsonl` —— onboarding 摘要历史
 - `rooms/<room>/cursor.json` —— 每位茶客的喂养游标
 - `rooms/<room>/share/` —— 房间共享文件目录；UI 上传落这里，每位茶客的 `<guest_workdir>/share` 软链到它
-- `rooms/<room>/guests/<name>/.agentao/` —— 茶客的私有 memory.db / sessions
+- `rooms/<room>/guests/<name>/.agentao/` —— 茶客的私有长期记忆（`memory/` 下的 Markdown）与会话摘要
 - `rooms/<room>/guests/<name>/agentao.log` —— agentao 日志
 - `USER.md` —— 你的角色卡，每轮 reload
 - `.env` —— LLM 凭据（已 `.gitignore`）

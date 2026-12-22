@@ -180,7 +180,7 @@ class GuestConfig:
     isolation: Literal["room", "global"] = DEFAULT_ISOLATION
     """``"room"``（默认）/ ``"global"`` —— 决定 :meth:`workspace_in` 选哪个根。
     设计 §2.5：room 跟着房间走（删房间一起清）；global 跨房间共享。切换不自动迁移
-    旧 ``.agentao/memory.db``（单机本地、用户最懂自己干净不干净，自动迁移要处理
+    旧 ``.agentao/memory/``（单机本地、用户最懂自己干净不干净，自动迁移要处理
     "两边都有"的 ambiguity 复杂度不值）。"""
 
     llm: Optional[LLMSpec] = None
@@ -234,7 +234,7 @@ class GuestConfig:
         - ``isolation == "room"``（默认）→ ``<room_dir>/guests/<name>/``：跟着房间走，
           删房间一起清；茶客记忆只在本房间留底。
         - ``isolation == "global"`` → ``<user_data_root>/guests/<name>/``：跨房间共享
-          的 cwd（包括 ``.agentao/memory.db``）。同一茶客在不同房间装配会复用同 cwd。
+          的 cwd（包括 ``.agentao/memory/``）。同一茶客在不同房间装配会复用同 cwd。
 
         单点定义这个路径 —— 之前 cli.py 的 _build_guests、.gitignore 注释、
         RoomConfig 文档都各自拼一遍，三处口径要同步。

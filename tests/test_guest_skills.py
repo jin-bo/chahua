@@ -89,7 +89,7 @@ def test_materialize_clears_stale_when_new_persona_has_no_skills(tmp_path):
 def test_default_skillmanager_sees_persona_skills_via_target(tmp_path, monkeypatch):
     """SkillManager 默认模式（working_directory 指向 guest wd）应扫到 .agentao/skills 下的 persona skill。
 
-    锁住"持 SkillManager(working_directory=wd) 即可同时看到 global + persona"的契约。
+    锁住"持受信任的 SkillManager(working_directory=wd) 即可同时看到 global + persona"的契约。
     global skills 是用户级（``~/.agentao/skills/``），我们这测里 monkeypatch HOME 让它指
     向一个空 tmp，所以这里看到的是 persona skill 单独贡献的那条。
     """
@@ -102,7 +102,8 @@ def test_default_skillmanager_sees_persona_skills_via_target(tmp_path, monkeypat
     fake_home.mkdir()
     monkeypatch.setenv("HOME", str(fake_home))
 
-    from agentao.skills.manager import SkillManager
-    mgr = SkillManager(working_directory=wd)
+    from chahua.guest import _workdir_skill_manager
+
+    mgr = _workdir_skill_manager(wd)
     names = set(mgr.available_skills.keys())
     assert {"alpha", "beta"}.issubset(names)

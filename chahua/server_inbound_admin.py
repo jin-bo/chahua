@@ -290,7 +290,7 @@ class AdminHandlers:
 
         session 重装是必要的 —— cwd 路径变了，TeaGuest 持的 ``working_directory`` 是
         agentao 工具 sandbox 边界（无法热改）。改完即 ``_replace_session`` 让那位
-        茶客以新 cwd 起。旧路径下的 ``.agentao/memory.db`` 不自动 rm（设计 §2.5）。
+        茶客以新 cwd 起。旧路径下的 ``.agentao/memory/`` 不自动 rm（设计 §2.5）。
         """
         room_dir = self.server._session.room_config.room_dir
         try:
