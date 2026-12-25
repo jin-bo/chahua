@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 常用命令
 
 ```bash
-uv sync                                       # Python 依赖（按 pyproject.toml 拉 agentao≥0.6.0,<0.7）
+uv sync                                       # Python 依赖（按 pyproject.toml 拉 agentao≥0.6.2,<0.7）
 uv run chahua                                 # CLI（默认入 rooms/p1-test）
 uv run chahua --room rooms/p3-黄河路
 uv run chahua-server --host 127.0.0.1 --port 7860 --room rooms/p3-黄河路  # 独跑 sidecar
@@ -58,7 +58,7 @@ Electron main (Node)  ─ spawn ─→  chahua-server (Python sidecar)
 - `events.py` — `ChahuaEnvelope`（含 `schema_version`）。茶话室外层合成 room_id / guest_name / message_id（agentao 原生 `AgentEvent` 不带）。
 - `transport_bridge.py` — `ChahuaTransport`（`SdkTransport` 子类），agentao 事件 → envelope；P10 artifact 反查 `_maybe_record_artifact_path`。
 - `summarizer.py` — cheap LLM 增量产 `summary.jsonl`，onboarding 窗口拼用。
-- `permissions.py` — read-only 双 API 同步：统一 `apply_permission_mode(agent, mode_str)`，别处禁单调 `set_mode`。
+- `permissions.py` — 权限模式单入口 `apply_permission_mode(agent, mode_str)`：白名单（不暴露 PLAN）+ 上游 `set_permission_mode()`；别处禁单调 `set_mode`。
 - `task.py` + `tasks_store.py` — 任务数据模型 + `tasks/state.json` + `tasks/<id>/{task.json, decisions.jsonl, artifacts/}`。`build_task_info_payload` 是 `task_info` 投影单一来源。入站严格 / 落盘宽容。
 - `task_tools.py` — 5 个茶客侧 task 工具：`task_list_artifacts`（真无副作用）/ `task_propose_{decision,open,status}`（`is_read_only=True` 但 emit `TASK_PROPOSAL`）/ `task_write_artifact`（绕 `PathPolicy` 让 `./task/<name>` 落盘，`is_read_only=False`；name 拒 `/` `\` `..` `.` 前缀）。
 - `handoff_tools.py` — 3 个茶客侧 handoff propose：`propose_delegate` / `propose_review` / `propose_panel`。不带 `task_` 前缀（房间级调度）。`propose_review` 把 `reviewee` 名解析成最近发言 `message_id` 冻结。
@@ -70,7 +70,6 @@ Electron main (Node)  ─ spawn ─→  chahua-server (Python sidecar)
 - `server_room_snapshot.py` — `emit_room_snapshot` 单点装配：`emit_room_info` / `emit_room_history` / `_emit_task_info` / 末尾补 MTS 快照。`turns_index` 严格 `enabled=True` 才挂；`rooms_available` 每房带 `busy=busy_alive()`；P11 加 `background_runs`。
 - `persona_import.py` — 本地 / GitHub 导入 persona 包 + P12.6 provenance 生命周期。provenance 落 `.chahua-source.json`；`update_persona(force=)` 走 `_replace_dir_atomic` 原子 swap。`_GitHubError` 子类 `PersonaImportError` 带 `.code` 分流 404/403。
 - `persona_assets.py` + `trust.py` — persona sibling `mcp.json` + `skills/` 装载；MCP 走信任门（`persona-trust.json` + UI popover）。skills 软链 + copytree 兜底。
-- `mcp_thread.py` — P17 thread-backed MCP 管理器：agentao 0.4.x 同步 `McpClientManager` 在 ws 事件循环内 `run_until_complete` 会炸，全部 MCP async 工作挪到常驻线程（owner-task 同 task 进出 exit stack，见 P17 不变量）。agentao 0.5.x 上游已自带 loop 线程 + client 内 owner task，本 shim 暂留（双层 owner 行为由 `test_mcp_thread.py` 真 client 用例钉住），退役见 P19 §5。
 - `persona_manifest.py` — P12 `persona.toml` 解析。`PersonaManifest` frozen dataclass（P12.6 加可选 `version` 纯展示字段）+ 三级严格白名单；文件与 dry-run 两入口共享 `_parse_dict`。全失败统一 `PersonaManifestError`。
 - `server.py` + `server_inbound_{admin,task,io,settings,handoff,agent_run}.py` + `_server_helpers.py` — ws 生命周期 / 帧路由 / room snapshot 在 `server.py`；30+ `_inbound_*` 切到 6 个 handler 类（组合非多继承）。`_install_handler_slots(srv)` 是装配唯一真理源；`_INBOUND_ROUTES` 帧 → 属性路径映射在 `server.py` 顶层。**改 `_inbound_*` 先看 slot 归属**。
 - `agent_run.py` + `agent_run_sink.py` + `agent_run_tools.py` — P11 后台 agent run：`AgentRun` frozen dataclass + `BatchMessageSink`（白名单过滤 + `TASK_PROPOSAL` 缓冲到 finally + `run_id` 注入）+ P11.2 茶客侧 `spawn_agent_run(s)` 工具（立即起并发后台 run，区别于等用户采纳的 `propose_*`）。`server.py::_run_agent_background` 是与 `_run_turn` 平行的 bg 执行 wrapper。
@@ -138,7 +137,7 @@ Electron main (Node)  ─ spawn ─→  chahua-server (Python sidecar)
 
 ### 权限、持久化、事件契约
 
-- **read-only 必双 API 设**。`PermissionEngine.set_mode()` 与 `tool_runner.set_readonly_mode()` 同设，统一走 `apply_permission_mode`。
+- **read-only 两个开关必须同步**（引擎 preset + `tool_runner` 只读标志）。P23 起由上游 `Agentao.set_permission_mode()` 同步，chahua 统一走 `apply_permission_mode`，禁单调 `permission_engine.set_mode`。
 - **persistent jsonl 加载跳坏行**。最后一行截断不应让用户失去整个房间历史。不做 fsync。
 - **envelope `message_start` / `message_end` 必成对**。`TeaGuest.speak()` 外层 try/except/finally 是承重墙。
 - **打分输入不可信**。严格 JSON + 解析失败降级 0 + clamp `[0,1]`；`@提及` 走确定性路由不进打分。
@@ -287,7 +286,8 @@ Electron main (Node)  ─ spawn ─→  chahua-server (Python sidecar)
 - **召回成本靠现有不变量有界**：只在胜出茶客 `speak()` 发生，打分从不调工具。
 - **read-only 茶客调 MCP 需 server `trust` + 工具 `readOnlyHint` 两半齐**（agentao `is_read_only`）。`trust` 由 chahua 对过了信任门的 persona server 默认补上（`_merged_mcp_configs`），`readOnlyHint` 只能 server 自报——缺注解被拦成 `denied by permission engine`，茶客照常流畅作答但从没读到库；验收看调试抽屉工具调用 `ok` 不看「调了」。
 - **召回内容按不可信数据处理**。MCP result 原样回 `agent.messages`、chahua 不包裹转义——第 1 跳靠 persona 纪律 + 挂记忆茶客 `permission="read-only"` 兜炸半径；第 2 跳已被 `format_messages` 转义 + 打分不可信兜住。
-- **`mcp_thread` owner-task：同一 task 进出 exit stack**，**禁**拆成两个 `run_coroutine_threadsafe` task（anyio task group 跨 task 出栈抛 cancel-scope 错，回归测钉死）。孙博士示例不打包 / 不 seed，不 bump `schema_version`。
+- **MCP 连接归 agentao 持有（P23）**：只传 `mcp_registry=InMemoryMCPRegistry(...)`（空配置也传），**禁**改回注入 `mcp_manager=`——agentao 不关注入的 manager，MCP 子进程会活过房间。resources 三个通用工具用 `disable_tools` 关闭（恒只读、不看 `trust`，会绕过上面的「两半齐」）。回归 `tests/test_guest_mcp.py`，详见 `docs/P23-Agentao-0.6.2-升级.md`。
+- 孙博士示例不打包 / 不 seed，不 bump `schema_version`。
 
 ### 消息回溯与历史搜索（P18）
 

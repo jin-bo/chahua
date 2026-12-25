@@ -26,7 +26,7 @@ from typing import Any, Optional
 from agentao import Agentao
 from agentao.cancellation import CancellationToken
 from agentao.llm import LLMClient
-from agentao.mcp import load_mcp_config
+from agentao.mcp import InMemoryMCPRegistry, load_mcp_config
 from agentao.mcp.config import expand_env_vars
 from agentao.paths import user_root
 from agentao.permissions import PermissionEngine
@@ -43,7 +43,6 @@ from .events import (
     EnvelopeSink,
     new_message_id,
 )
-from .mcp_thread import ThreadedMcpClientManager
 from .message_artifacts import MessageArtifactRegistry
 from .permissions import apply_permission_mode
 from .persona_assets import PersonaAssets
@@ -64,6 +63,13 @@ _log = logging.getLogger(__name__)
 _ENV_REF_RE = re.compile(r"\$\{([^}]+)\}|\$([A-Za-z_][A-Za-z0-9_]*)")
 # 展开作用于这两类 str→str 映射字段；``args`` 是 list[str]，单独走。
 _MCP_EXPAND_DICT_FIELDS = ("env", "headers")
+
+
+# MCP resources 的三个通用工具恒为只读、不看 server ``trust``，会绕过「read-only 茶客调 MCP
+# 需 trust + readOnlyHint」（P17）。P23 前从未开放过，保持关闭。
+_MCP_RESOURCE_TOOLS = frozenset(
+    {"list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"}
+)
 
 
 def _expand_one(server_name: str, where: str, value: Any) -> Any:
@@ -251,24 +257,11 @@ class TeaGuest:
         if assets is not None:
             assets.materialize_skills(self.working_directory)
 
-        mcp_manager = None
         mcp_configs = _merged_mcp_configs(
             self.working_directory,
             assets.mcp_servers if assets is not None else None,
             room_level_servers=room_level_mcp,
         )
-        if mcp_configs:
-            # chahua constructs TeaGuest inside the websocket event loop.  The
-            # default agentao sync MCP manager nests run_until_complete there,
-            # so use a background-loop manager and inject it as already-owned.
-            # Keep agentao's original file-loaded + persona-extra merge order.
-            mcp_manager = ThreadedMcpClientManager(mcp_configs)
-            try:
-                mcp_manager.connect_all()
-            except Exception:
-                _log.exception("%s: MCP connection failed", self.name)
-                mcp_manager.disconnect_all()
-                mcp_manager = None
 
         self.agent = Agentao(
             working_directory=self.working_directory,
@@ -276,9 +269,12 @@ class TeaGuest:
             project_instructions=persona_md,
             transport=self._transport,
             permission_engine=permission_engine,
-            mcp_manager=mcp_manager,
-            # P22：显式 untrusted —— 上面没有任何 MCP 配置时 ``mcp_manager`` 是 None，agentao
-            # 会自己去读 ``<cwd>/.agentao/mcp.json``，这道门必须在这里也关上。
+            # P23：只给配置，连接由 agentao 创建、持有，``agent.close()`` 时关闭。**不要**改回
+            # ``mcp_manager=``：注入的 manager agentao 不关，MCP 子进程会活过房间。空配置也要
+            # 传 —— 不传时 agentao 会自己去读 mcp.json 文件。
+            mcp_registry=InMemoryMCPRegistry(mcp_configs),
+            disable_tools=_MCP_RESOURCE_TOOLS,
+            # P22：茶客写得到自己的 cwd，显式不信任。
             project_trust="untrusted",
             skill_manager=_workdir_skill_manager(self.working_directory),
             # P22：0.6.0 起不传 memory_dir 就不落盘。必须是茶客私有目录 —— 上游默认根

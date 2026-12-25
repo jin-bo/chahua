@@ -197,11 +197,8 @@ _MODE_MAP = {
 }
 
 def apply_permission_mode(agent, mode_str: str) -> None:
-    """同步设置 PermissionEngine 和 ToolRunner 的两层只读拦截。"""
-    mode = _MODE_MAP[mode_str]
-    agent.permission_engine.set_mode(mode)
-    # tool_runner 的 readonly 标志独立维护，必须显式同步
-    agent.tool_runner.set_readonly_mode(mode == PermissionMode.READ_ONLY)
+    # P23 起由上游公开方法一次切两层（引擎 preset + tool_runner 只读标志）
+    agent.set_permission_mode(_MODE_MAP[mode_str])
 ```
 
 凡是 room.toml 里的 `permission` 字段、运行时切换权限模式、`/mode` 指令，**统一走这一个入口**，不允许在别处单独调 `set_mode`。这是配置进系统的硬约束。
@@ -650,7 +647,7 @@ chahua/
     orchestrator.py       # 意愿打分主循环 · @ 提及确定性路由 · 轮数上限 · 冷却 · 阈值衰减
     scoring.py            # 轻量「想不想接话」LLM 调用 · JSON 强约束 · clamp · 解析失败降级
     summarizer.py         # 房间摘要增量产出（summary.jsonl）
-    permissions.py        # apply_permission_mode(agent, mode) —— PermissionEngine + tool_runner 双 API 同步
+    permissions.py        # apply_permission_mode(agent, mode) —— 白名单 + 上游 set_permission_mode()
     cursor.py             # guest_cursor 读写（.agentao/chahua_cursor.json）
     user_md.py            # USER.md 解析（## 显示名 + 其余 Markdown）· 三级位置回退 · 每轮 reload
     transport_bridge.py   # ChahuaTransport(SdkTransport 子类) · 合成 message_start/end · envelope

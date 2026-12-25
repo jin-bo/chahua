@@ -1,13 +1,9 @@
-"""权限模式同步入口（设计文档 §3.4.1）。
+"""权限模式入口（设计文档 §3.4.1）。
 
-agentao 的 read-only 拦截**不是单点**：
-
-- `PermissionEngine.set_mode(...)` —— 决定一次工具调用是否被允许 / 是否要确认。
-- `agent.tool_runner.set_readonly_mode(...)` —— 在 planning 阶段就拒绝非只读工具
-  （见 ``agentao/runtime/tool_planning.py``：``if readonly_mode and not tool.is_read_only: 拒绝``）。
-
-只设其一不够。茶话室对外只暴露 :func:`apply_permission_mode` 这一个入口；其他模块**禁止**
-单独调 ``set_mode`` —— 这是评审里的高优问题，靠纪律 + 单入口防住。
+agentao 的 read-only 有两个开关（``PermissionEngine`` 的 preset 与 ``ToolRunner`` 的
+只读标志），只设其一不够。P23 起两者的同步由上游公开的 ``Agentao.set_permission_mode()``
+负责；本模块只剩茶话室自己的白名单（不暴露 PLAN）。其他模块一律走
+:func:`apply_permission_mode`，**禁止**单独调 ``permission_engine.set_mode``。
 """
 
 from __future__ import annotations
@@ -42,7 +38,7 @@ def is_valid_mode(mode: str) -> bool:
 
 
 def apply_permission_mode(agent: "Agentao", mode: Union[str, PermissionMode]) -> None:
-    """同步设置 PermissionEngine 和 ToolRunner 的两层只读拦截。
+    """校验茶话室白名单后切换权限模式（两层只读拦截由 agentao 同步）。
 
     Args:
         agent: 已构造的 Agentao 实例。
@@ -61,11 +57,5 @@ def apply_permission_mode(agent: "Agentao", mode: Union[str, PermissionMode]) ->
             raise ValueError(f"PermissionMode.{mode.name} 不对茶话室暴露")
         pm = mode
 
-    # tool_runner 在 Agentao.__init__ 里无条件构造、permission_engine 由 TeaGuest 显式
-    # 传入。若到这里二者还缺，说明上层装配出错，属于内部不变量违反。
-    assert agent.permission_engine is not None, "agent.permission_engine missing"
-    assert agent.tool_runner is not None, "agent.tool_runner missing"
-
-    agent.permission_engine.set_mode(pm)
-    # tool_runner 的 readonly 标志独立维护，必须显式同步。
-    agent.tool_runner.set_readonly_mode(pm == PermissionMode.READ_ONLY)
+    # 没有 permission_engine 时上游抛 ValueError，不会只切一半。
+    agent.set_permission_mode(pm)

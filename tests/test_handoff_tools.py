@@ -46,13 +46,13 @@ class _FakeAgentTools:
     def __init__(self) -> None:
         self.tools: dict[str, Any] = {}
 
-    def register(self, tool) -> None:
-        self.tools[tool.name] = tool
-
 
 class _FakeAgent:
     def __init__(self) -> None:
         self.tools = _FakeAgentTools()
+
+    def add_tool(self, tool) -> None:
+        self.tools.tools[tool.name] = tool
 
 
 def _room_with(*messages: tuple[str, str]) -> Room:

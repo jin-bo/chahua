@@ -435,8 +435,8 @@ def register_task_tools(
     （单测时各 mock 一份就够）。**不引入** ``TaskToolRegistry`` / plugin 抽象 ——
     五个工具类 + 一个工厂函数足够（评审反馈：避免过度设计）。
     """
-    agent.tools.register(TaskListArtifactsTool(tasks_store=tasks_store, transport=transport))
-    agent.tools.register(TaskProposeDecisionTool(transport=transport))
-    agent.tools.register(TaskProposeOpenTool(transport=transport))
-    agent.tools.register(TaskProposeStatusTool(transport=transport))
-    agent.tools.register(TaskWriteArtifactTool(tasks_store=tasks_store, transport=transport))
+    agent.add_tool(TaskListArtifactsTool(tasks_store=tasks_store, transport=transport))
+    agent.add_tool(TaskProposeDecisionTool(transport=transport))
+    agent.add_tool(TaskProposeOpenTool(transport=transport))
+    agent.add_tool(TaskProposeStatusTool(transport=transport))
+    agent.add_tool(TaskWriteArtifactTool(tasks_store=tasks_store, transport=transport))

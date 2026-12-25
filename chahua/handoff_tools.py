@@ -230,6 +230,6 @@ def register_handoff_tools(
     与 :func:`chahua.task_tools.register_task_tools` 并列、不合并：后者要 ``tasks_store``，
     本工厂要 ``room``（``propose_review`` 解析 reviewee → message_id 用，docs §9）。
     """
-    agent.tools.register(ProposeDelegateTool(transport=transport))
-    agent.tools.register(ProposeReviewTool(transport=transport, room=room))
-    agent.tools.register(ProposePanelTool(transport=transport))
+    agent.add_tool(ProposeDelegateTool(transport=transport))
+    agent.add_tool(ProposeReviewTool(transport=transport, room=room))
+    agent.add_tool(ProposePanelTool(transport=transport))

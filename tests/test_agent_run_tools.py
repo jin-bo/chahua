@@ -83,13 +83,13 @@ class _FakeTools:
     def __init__(self) -> None:
         self.registered: list[Any] = []
 
-    def register(self, tool: Any) -> None:
-        self.registered.append(tool)
-
 
 class _FakeAgent:
     def __init__(self) -> None:
         self.tools = _FakeTools()
+
+    def add_tool(self, tool) -> None:
+        self.tools.registered.append(tool)
 
 
 def _single(guest: _FakeGuest) -> SpawnAgentRunTool:
