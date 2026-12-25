@@ -107,7 +107,7 @@ GuanLan wiki 内容源自 `raw/` 外部资料，`read_page`/`search` 返回**原
 1. **外部 GuanLan 服务在跑**：`guanlan -C <kb> mcp --transport http`（默认 `127.0.0.1:8766`）且 KB 有内容；服务没起 → 工具连不上，孙博士只会「一时想不起」。
 2. **trust 放行**：导入后其 `mcp.json` 走信任门，需用户在 App 里勾一次（未放行 → 无记性、日志有提示）。
 3. **agentao ≥ 0.4.14**（v0.1.9 已带）。
-4. **GuanLan 工具带 `ToolAnnotations` 只读声明**（GuanLan CHANGELOG「未发布 · 修复」起）。agentao read-only 模式只放行 **server `trust` 且工具 `readOnlyHint=true`、非 destructive** 的 MCP 工具（`agentao/mcp/tool.py::is_read_only`）。`trust` 这半由 chahua 满足——过了信任门的 persona server 在 `_merged_mcp_configs` 默认补 `trust: True`（`guest.py`，`test_mcp_thread.py` 钉住）；`readOnlyHint` 那半只能由 server 自报。旧版 GuanLan 无注解 → read-only 孙博士**每次** `search` 都被拦成 `denied by permission engine`（P6 调试抽屉工具调用可见），**不报错、不崩**，他照样按人设流畅作答——答的却是模型自身印象，最难察觉。验收 ② 必须看调试抽屉里工具调用是 `ok` 而非 `cancelled`，不能只看「调了」。
+4. **GuanLan 工具带 `ToolAnnotations` 只读声明**（GuanLan CHANGELOG「未发布 · 修复」起）。agentao read-only 模式只放行 **server `trust` 且工具 `readOnlyHint=true`、非 destructive** 的 MCP 工具（`agentao/mcp/tool.py::is_read_only`）。`trust` 这半由 chahua 满足——过了信任门的 persona server 在 `_merged_mcp_configs` 默认补 `trust: True`（`guest.py`，`test_guest_mcp.py` 钉住）；`readOnlyHint` 那半只能由 server 自报。旧版 GuanLan 无注解 → read-only 孙博士**每次** `search` 都被拦成 `denied by permission engine`（P6 调试抽屉工具调用可见），**不报错、不崩**，他照样按人设流畅作答——答的却是模型自身印象，最难察觉。验收 ② 必须看调试抽屉里工具调用是 `ok` 而非 `cancelled`，不能只看「调了」。
 
 **分发 = git 手工导入**：孙博士随 repo 走，**不打包进 dmg、不 seed**；用户按需在 App 里从 git 导入 persona 包。
 
@@ -146,7 +146,7 @@ GuanLan wiki 内容源自 `raw/` 外部资料，`read_page`/`search` 返回**原
 - **决策P17-5（防注入分层 L1–L5，第 1 跳靠 prompt 纪律 + KB 信任层）**：MCP tool result 回传不被 chahua 包裹（`tool.py:115`），故第 1 跳无结构防护，靠 L1/L3；第 2 跳已被 transcript 转义 + 打分不可信兜住。
 - **决策P17-6（记忆连接走 persona sidecar mcp.json + trust 门）**：`mcp.json` passthrough 接受裸 `url`（`persona_assets.py:133`，只要 `name` 是 str + `cfg` 是 dict）；不必改 `EXTRA_MCP_ENTRY_KEYS`。trust 门保证「连不连记忆」是用户显式决定。
 - **决策P17-7（孙博士 = 拟人化记性，放 examples/、git 导入）**：工具是他的记性、非外部库；输出禁机械词。示例位不进出厂内置、**不打包进 dmg / 不 seed** —— 随 repo 走，用户从 git 手工导入 persona 包。
-- **决策P17-9（`mcp_thread` owner-task：同一 task 进出 exit stack）**：url 型 MCP 首次接入暴露 —— `streamable_http_client` 的 anyio task group 要求同 task 进出，旧「connect 一 task / disconnect 另一 task」在拆除时抛 cancel-scope 错。每 client 一个常驻 owner task 进栈→park→出栈；`call_tool` 仍走共享 loop。
+- **决策P17-9（P23 已退役 `mcp_thread.py`，同 task 进出由上游 `McpClient` 保证）（`mcp_thread` owner-task：同一 task 进出 exit stack）**：url 型 MCP 首次接入暴露 —— `streamable_http_client` 的 anyio task group 要求同 task 进出，旧「connect 一 task / disconnect 另一 task」在拆除时抛 cancel-scope 错。每 client 一个常驻 owner task 进栈→park→出栈；`call_tool` 仍走共享 loop。
 - **决策P17-8（KB 拓扑：一 server 一整库；隔离靠分实例）**：GuanLan 无多租户 scoping；全局脑起步，按域隔离用多实例。
 
 ## 9. 边界（明确不做）

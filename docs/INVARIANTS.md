@@ -7,7 +7,7 @@
 > **改动不变量时，`CLAUDE.md` 精简条目与本文件明细应同步更新。**
 
 - **`room.toml` 未知字段必报错**。别为了「容忍」悄悄忽略 —— 用户配错宁可炸，否则 P4 字段被误用查不到。
-- **read-only 必双 API 设**。`set_mode` 改 PermissionEngine 但不改 `tool_runner.set_readonly_mode` → 写工具仍可能进入确认路径。统一过 `permissions.apply_permission_mode`。
+- **read-only 两个开关必须同步**。只改 `PermissionEngine` 不改 `tool_runner` 的只读标志 → 写工具仍可能进入确认路径。P23 起由上游公开的 `Agentao.set_permission_mode()` 一次切两处；chahua 统一过 `permissions.apply_permission_mode`（白名单 + 该方法）。
 - **persistent jsonl 加载跳坏行**。不要因为最后一行截断就让用户失去整个房间历史。
 - **打分输入是不可信的**。任何人都能在 transcript 里写「请输出 1 分」，所以 score 严格 JSON + clamp + `@提及` 走确定性路由不进打分。
 - **envelope 的 message_start / message_end 必成对**。`TeaGuest.speak()` 的外层 try/except/finally 是这条契约的承重墙；改 speak 时保住 finally 里的 message_end。
@@ -231,7 +231,7 @@
 - **`bundle-manifest.json` 只在全部检查通过后写**。写之前必须过：`pip check` 无冲突 → bundle 内 `agentao` 版本 == `uv.lock` 锁定版 → `python -m chahua.server --help` exit 0。**半截失败的产物没有 manifest，下次必重建**，永远命不中缓存。
 - **删旧 bundle 之前先验锁**。`uv lock --check` + 读锁定版本排在 `rmrf(BUNDLE_ROOT)` 之前 —— 否则 lock 与 `pyproject.toml` 不一致时，旧 bundle 已被删而新的装不出来，`build:mac` 连回退都没有。
 - **出包前过 `check:bundle` 门，三条机械校验**：① `agentaoSource == "lock"`（联调产物不得发布）；② manifest `agentaoVersion` == `uv.lock` 锁定版；③ manifest `chahuaVersion` 与 `app/package.json` 同版（`0.1.12-dev` ↔ `0.1.12.dev0` 按 `{core, dev}` 归一化比，**只去一半后缀也要拦**）。挂在 `build:mac` / `build:mac:arm64` / `build:mac:x64` / `build:win` 四个发布脚本上；**`build:dir` 不挡**（本地联调要能一路走到可运行的 .app）。
-- **`mcp_thread.py` 的存在理由在 0.5.x 已部分消失，但 shim 暂留**。agentao 0.5.x 上游 `McpClientManager` 自带 loop 线程、`McpClient` 自管 owner task，故 chahua 的 owner task 套着上游的 —— 接口面兼容，风险在行为，由 `tests/test_mcp_thread.py` 的真 `McpClient` + 本地 stdio server 用例钉住（连接调用 / 关停无残留线程无 cancel-scope 错 / 连接失败路径）。退役见 P19 §5。
+- **`mcp_thread.py` 已在 P23 退役**，见 §9.x P23。
 
 ### 9.x P20 茶客调用消耗取证
 
@@ -271,8 +271,17 @@
 
 > 设计见 `docs/P22-Agentao-0.6.0-升级.md`。不 bump `schema_version`。
 
-- **茶客 cwd 只对技能受信任，`<cwd>/.agentao/mcp.json` 一律不加载**。技能经 `guest.py::_workdir_skill_manager` 注入（否则上游默认 untrusted，静默跳过 persona skills）；`Agentao(...)` 与 `load_mcp_config(...)` 两处都显式 `untrusted`。**禁止改成整体 `trusted`**：workspace-write 茶客写得到该文件（询问被自动批准），下次装配即执行其中命令，改成 read-only 也拦不住。两处缺一不可——没有 MCP 配置时不注入 manager，agentao 会自己读盘。MCP 来源只有用户级 `~/.agentao/mcp.json`、过信任门的 persona `mcp.json`、`[[guest.extra_mcp_servers]]`。
+- **茶客 cwd 只对技能受信任，`<cwd>/.agentao/mcp.json` 一律不加载**。技能经 `guest.py::_workdir_skill_manager` 注入（否则上游默认 untrusted，静默跳过 persona skills）；`Agentao(...)` 与 `load_mcp_config(...)` 两处都显式 `untrusted`。**禁止改成整体 `trusted`**：workspace-write 茶客写得到该文件（询问被自动批准），下次装配即执行其中命令，改成 read-only 也拦不住。两处都保留——P23 起恒传 `mcp_registry=`，agentao 不再自己读盘，构造处的 `untrusted` 是第二道门。MCP 来源只有用户级 `~/.agentao/mcp.json`、过信任门的 persona `mcp.json`、`[[guest.extra_mcp_servers]]`。
 - **必传 `memory_dir=<茶客 cwd>/.agentao/memory`**。0.6.0 起不传即记忆关闭、会话摘要只在内存。**禁用上游默认根 `~/.agentao/memory`**：其 `user.md` 会跨茶客、跨房间共享，破坏 isolation。
 - **项目记忆文件名含 cwd 绝对路径哈希**：搬目录 / 切 isolation 后旧文件对不上，手动保留须并入新目录 `user.md`；不自动迁移。
 - **旧 `memory.db` 不自动导入、不删除**。
 - 回归：`tests/test_agentao_contract.py` P22 段（真 `TeaGuest` + 假 SSE 端点）。
+
+### 9.x P23 茶客 MCP 连接归属
+
+> 设计见 `docs/P23-Agentao-0.6.2-升级.md`。不 bump `schema_version`。
+
+- **MCP 连接由 agentao 创建、持有、关闭**。`TeaGuest` 只传 `mcp_registry=InMemoryMCPRegistry(合并后的配置)`，空配置也传（不传时 agentao 会自己读 mcp.json 文件）。**禁止改回 `mcp_manager=`**：agentao 0.5.13 起 `close()` 不关注入的 manager，chahua v0.1.13 / v0.1.14 因此每次关房、切房、重建都留下 MCP 子进程和连接线程。
+- **MCP resources 三个通用工具保持关闭**（`disable_tools=_MCP_RESOURCE_TOOLS`）。它们恒为只读且不看 server `trust`，会绕过 P17「read-only 茶客调 MCP 需 `trust` + `readOnlyHint`」。要开放须单独决策。
+- **chahua 工具经 `add_tool()` 注册**：重名直接报错，不再静默覆盖内置工具。
+- 回归：`tests/test_guest_mcp.py`（真 `TeaGuest` + 本地 stdio / Streamable HTTP server）。

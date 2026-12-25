@@ -49,18 +49,18 @@ class _FakeTransport:
 
 
 class _FakeAgentTools:
-    """``agent.tools`` 替身 —— 走 :meth:`register` 收一个 dict 就够了。"""
+    """``agent.tools`` 替身 —— 一个 dict 就够了。"""
 
     def __init__(self) -> None:
         self.tools: dict[str, Any] = {}
-
-    def register(self, tool) -> None:
-        self.tools[tool.name] = tool
 
 
 class _FakeAgent:
     def __init__(self) -> None:
         self.tools = _FakeAgentTools()
+
+    def add_tool(self, tool) -> None:
+        self.tools.tools[tool.name] = tool
 
 
 # ─── ① 五工具的元数据齐全 ───────────────────────────────────────────────────

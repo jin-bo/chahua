@@ -388,13 +388,13 @@ def register_agent_run_tools(
     :func:`chahua.handoff_tools.register_handoff_tools` 并列调 —— ``TeaGuest.__init__``
     里一行注册。
     """
-    agent.tools.register(
+    agent.add_tool(
         SpawnAgentRunTool(
             source_guest=source_guest,
             get_start_agent_run=get_start_agent_run,
         )
     )
-    agent.tools.register(
+    agent.add_tool(
         SpawnAgentRunsTool(
             source_guest=source_guest,
             get_start_agent_run=get_start_agent_run,

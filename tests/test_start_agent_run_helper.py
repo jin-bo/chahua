@@ -398,12 +398,12 @@ async def test_spawn_tool_end_to_end_via_attach_runtime_state() -> None:
         def __init__(self) -> None:
             self.registered: list = []
 
-        def register(self, tool) -> None:
-            self.registered.append(tool)
-
     class _FakeAgent:
         def __init__(self) -> None:
             self.tools = _FakeTools()
+
+        def add_tool(self, tool) -> None:
+            self.tools.registered.append(tool)
 
     class _TeaGuestStub:
         def __init__(self, name: str) -> None:
