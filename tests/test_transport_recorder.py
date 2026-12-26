@@ -94,10 +94,10 @@ def test_task_write_artifact_derives_artifact_path(tmp_path: Path):
 def test_mcp_tool_classified_and_no_artifact(tmp_path: Path):
     rec = TurnRecorder(tmp_path, enabled=True, capture_prompts=False)
     _start_turn_message(rec)
-    transport = ChahuaTransport(room_id="r", guest_name="A")
+    transport = ChahuaTransport(room_id="r", guest_name="A", mcp_servers=("github",))
     _bind_handle_tool_start(
         transport, rec,
-        tool="mcp__github__create_issue",
+        tool="mcp_github_create_issue",
         args={"title": "x"},
     )
     row = _flush_and_read(rec, tmp_path)

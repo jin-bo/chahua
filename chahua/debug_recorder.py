@@ -30,10 +30,11 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterable, Optional
 
 from . import _debug_query
 from ._persist import (
@@ -124,6 +125,11 @@ TOOL_SOURCE_BUILTIN: str = "builtin"
 TOOL_SOURCE_MCP: str = "mcp"
 TOOL_SOURCE_UNKNOWN: str = "unknown"
 
+# agentao MCP 工具名前缀（``agentao.mcp.tool.make_mcp_tool_name``）；名字里的非法字符
+# 被上游换成 ``_``。约定由 ``tests/test_debug_recorder.py`` 对着上游真函数钉住。
+MCP_TOOL_PREFIX: str = "mcp_"
+_MCP_NAME_INVALID_RE = re.compile(r"[^a-zA-Z0-9_]")
+
 
 def _count_nonempty_lines(path: Path) -> int:
     """文件不存在 → 0。仅扫非空行，不做 JSON parse —— 给 ``TurnRecorder.__init__``
@@ -139,23 +145,26 @@ def _count_nonempty_lines(path: Path) -> int:
     return n
 
 
-def classify_tool_source(tool: str) -> tuple[str, Optional[str]]:
-    """agentao MCP 工具命名约定 ``mcp__<server>__<tool_name>`` 启发式判别（P6.1）。
+def classify_tool_source(
+    tool: str, mcp_servers: Iterable[str] = ()
+) -> tuple[str, Optional[str]]:
+    """按 agentao 的 MCP 工具命名 ``mcp_<server>_<tool>`` 判别来源（P6.1）。
 
-    单点 helper：``transport_bridge.ChahuaTransport._handle`` 在 TOOL_START 帧落
-    recorder 时调用。命名约定一旦变只动这一处（不变量"_classify_tool_source 仅
-    best-effort"）。
+    server / tool 两段都可能自带下划线（``amap-maps`` → ``amap_maps``），单看名字切不开，
+    所以拿茶客实际配置的 ``mcp_servers`` 去匹配，取最长的；匹配不上就不猜。
 
     返回 ``(source, mcp_server)``：
 
-    - ``tool.startswith("mcp__")`` → ``("mcp", "<server>")``；server 为空 → ``("mcp", None)``。
-    - 非空且非 mcp 前缀 → ``("builtin", None)``。
-    - 空字符串 → ``("unknown", None)``。
+    - ``mcp_`` 前缀 → ``("mcp", "<配置里的 server 名>")``；认不出 server → ``("mcp", None)``。
+    - 其它非空 → ``("builtin", None)``；空字符串 → ``("unknown", None)``。
     """
-    if tool.startswith("mcp__"):
-        rest = tool[len("mcp__"):]
-        server, _, _ = rest.partition("__")
-        return (TOOL_SOURCE_MCP, server or None)
+    if tool.startswith(MCP_TOOL_PREFIX):
+        rest = tool[len(MCP_TOOL_PREFIX):]
+        matched = [
+            s for s in mcp_servers
+            if rest.startswith(_MCP_NAME_INVALID_RE.sub("_", s) + "_")
+        ]
+        return (TOOL_SOURCE_MCP, max(matched, key=len, default=None))
     if tool:
         return (TOOL_SOURCE_BUILTIN, None)
     return (TOOL_SOURCE_UNKNOWN, None)

@@ -623,18 +623,18 @@ class TestShellMcpToolDiff:
     def test_mcp_new_share_file_records_pending(
         self, tmp_path: Path,
     ) -> None:
-        """MCP 工具同样走 diff 路径 —— 任何 mcp__* 前缀都接。"""
+        """MCP 工具同样走 diff 路径 —— 任何 mcp_* 前缀都接。"""
         transport, registry, share = _make_transport_with_share(tmp_path)
         sink = _TransportSink()
         with transport.bind(
             sink=sink, turn_id="t1", message_id="msg_y",
         ):
             _fire_tool_start(
-                transport, tool="mcp__github__upload_artifact", call_id="c2",
+                transport, tool="mcp_github_upload_artifact", call_id="c2",
             )
             (share / "release.tar.gz").write_bytes(b"tarball")
             _fire_tool_complete(
-                transport, tool="mcp__github__upload_artifact", call_id="c2",
+                transport, tool="mcp_github_upload_artifact", call_id="c2",
             )
         assert registry.pending.get("share/release.tar.gz") == "msg_y"
 

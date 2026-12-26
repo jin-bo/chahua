@@ -108,6 +108,7 @@ async def test_stdio_mcp_works_in_loop_and_dies_with_session(
         assert not [n for n in guest.agent.tools.tools if "mcp_resource" in n]
         done = await _speak_echo(guest, fake_openai, "mcp_demo_echo")
         assert done["status"] == "ok"
+        assert (done["source"], done["mcp_server"]) == ("mcp", "demo")
         pid = int(pid_file.read_text())
         assert _alive(pid)
         thread = guest.agent.mcp_manager._thread

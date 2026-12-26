@@ -18,7 +18,7 @@ finally 调 ``clear_baseline()``。``_tool_call_snapshots`` / ``_diff_baseline``
 - args 已知 3 工具（``task_write_artifact`` / ``write_file`` / ``replace``）走
   ``maybe_record_artifact_path`` args 直拆 → 直接 ``record_pending(rel, mid)``，
   TOOL_START 时落、TOOL_COMPLETE 失败时 ``rollback_pre_pending`` 走严格 mid 校验。
-- args 推不出落盘路径的 2 类工具（``run_shell_command`` / ``mcp__*``）走
+- args 推不出落盘路径的 2 类工具（``run_shell_command`` / ``mcp_*``）走
   ``snapshot_writable_rels`` 前后 diff —— TOOL_START 冻结一份指纹 + 归属
   ``(message_id, task_id)``，TOOL_COMPLETE 时 diff after − before、新增 / 指纹变化
   的 rel 进 pending。
@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
 from .artifact_detector import FileStamp, _list_share_rels
+from .debug_recorder import MCP_TOOL_PREFIX
 from .message_artifacts import MessageArtifactRegistry
 from .task_tools import TASK_WRITE_ARTIFACT_TOOL_NAME
 from .tasks_store import TasksStore, _validate_artifact_name
@@ -57,7 +58,6 @@ _log = logging.getLogger(__name__)
 # 这里不掌握的。两条路径理论上可能撞同 rel：若同一条消息内两条工具都写过同一文件，
 # pending 是 ``rel → message_id`` 字典、后写覆盖前写、message_id 一致、幂等无害。
 _SHELL_TOOL_NAME = "run_shell_command"
-_MCP_TOOL_PREFIX = "mcp__"
 
 
 def _should_diff_for_attribution(tool_name: str) -> bool:
@@ -67,7 +67,7 @@ def _should_diff_for_attribution(tool_name: str) -> bool:
     """
     if tool_name == _SHELL_TOOL_NAME:
         return True
-    if tool_name.startswith(_MCP_TOOL_PREFIX):
+    if tool_name.startswith(MCP_TOOL_PREFIX):
         return True
     return False
 
@@ -239,7 +239,7 @@ class ArtifactAttributor:
         # —— 房间公共桌面。两者 args 都用 ``file_path`` 字段（agentao file_ops.py
         # WriteFileTool / EditTool 同 schema）。原生写 / 替换都触发 pending，确保
         # 「在场气泡挂图片 / 下载链」覆盖到所有 agentao 落盘工具。
-        # P10.4 起 ``run_shell_command`` / ``mcp__*`` 走另一条「TOOL_START / COMPLETE
+        # P10.4 起 ``run_shell_command`` / ``mcp_*`` 走另一条「TOOL_START / COMPLETE
         # 前后 diff」路径（:meth:`consume_tool_diff`），args 推不出落盘路径也能挂
         # 气泡——本函数仍只处理 args 可静态推断的写盘工具。
         if tool_name in ("write_file", "replace"):

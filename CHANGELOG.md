@@ -5,6 +5,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- **MCP 工具识别**：agentao 的 MCP 工具名是 `mcp_<server>_<tool>`，chahua 一直按 `mcp__` 识别。因此调试抽屉把 MCP 工具标成 `builtin`，MCP 工具写进 `share/` 的文件也没有归到对应消息。现在两处都已修正；来源由后端按茶客配置的 server 名判定，随 `tool_start` / `tool_complete` 下发（新增 `source` / `mcp_server`，不 bump `schema_version`）。旧的调试记录不回改。
+
 ## [0.1.15] - 2026-12-25
 
 详见 [`docs/releases/v0.1.15.md`](docs/releases/v0.1.15.md)。
@@ -13,7 +16,7 @@
 - **关房后 MCP 进程残留**（P23）：配了 MCP 的茶客，关房、切房或重建房间后，其 MCP 子进程和连接线程不会退出，每次多留一份，直到 App 退出。v0.1.13、v0.1.14 受影响（agentao 0.5.13 起不再关闭由外部传入的 MCP 管理器）。现改由 agentao 创建并关闭连接。
 
 ### Changed
-- **P23 Agentao 0.6.0 → 0.6.2**（2026-12-25，详见 [`docs/P23-Agentao-0.6.2-升级.md`](docs/P23-Agentao-0.6.2-升级.md)）：依赖改为 `agentao>=0.6.2,<0.7`，锁文件只有 agentao 一项变化。权限切换、工具注册改用上游公开接口，删除自带的 `mcp_thread.py`。随之生效：取消发言会一并取消进行中的 MCP 调用；server 配置里的 `"images"` / `"skills"` / `"refresh_tools"` 开关可用（默认都关）。测试 1670 → 1668（旧 shim 的 5 条单测换成 3 条真栈用例）。**未验**：桌面壳接真实 LLM、真实 GuanLan、Windows。
+- **P23 Agentao 0.6.0 → 0.6.2**（2026-12-25，详见 [`docs/P23-Agentao-0.6.2-升级.md`](docs/P23-Agentao-0.6.2-升级.md)）：依赖改为 `agentao>=0.6.2,<0.7`，锁文件只有 agentao 一项变化。权限切换、工具注册改用上游公开接口，删除自带的 `mcp_thread.py`。随之生效：取消发言会一并取消进行中的 MCP 调用；server 配置里的 `"images"` / `"skills"` / `"refresh_tools"` 开关可用（默认都关）。测试 1670 → 1668（旧 shim 的 5 条单测换成 3 条真栈用例）。桌面壳接真实 LLM 与 GuanLan 已实测；**未验**：Windows。
 
 ## [0.1.14] - 2026-12-22
 

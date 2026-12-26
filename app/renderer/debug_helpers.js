@@ -109,16 +109,3 @@ export function appendLabeledDisabled(parent, label) {
   parent.appendChild(lab);
   parent.appendChild(makeDisabledPromptHint());
 }
-
-// MCP 源识别 —— 与后端 debug_recorder._classify_tool_source 同算法（前端复刻，
-// 避免再开个 envelope 字段透传）。
-export function classifyToolSource(tool) {
-  if (typeof tool !== "string" || !tool) return { source: "unknown", mcp_server: null };
-  if (tool.startsWith("mcp__")) {
-    const rest = tool.slice("mcp__".length);
-    const idx = rest.indexOf("__");
-    const server = idx > 0 ? rest.slice(0, idx) : rest;
-    return { source: "mcp", mcp_server: server || null };
-  }
-  return { source: "builtin", mcp_server: null };
-}

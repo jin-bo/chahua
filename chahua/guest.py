@@ -233,6 +233,12 @@ class TeaGuest:
         # 装回调进来（切房 re-attach 直接重写本槽位）—— 闭包逐次读 attr，立刻见新值。
         self.start_agent_run: Optional[StartAgentRun] = None
 
+        mcp_configs = _merged_mcp_configs(
+            self.working_directory,
+            assets.mcp_servers if assets is not None else None,
+            room_level_servers=room_level_mcp,
+        )
+
         # transport 终身绑定 (room_id, guest_name)；per-speak 的 (sink, turn_id,
         # message_id) 通过 bind() 临时设。room_id 暂用 room.name —— P4 加 [room].id
         # 后由 cli 显式传，这里换个 helper 即可。
@@ -246,6 +252,7 @@ class TeaGuest:
             # 用 ``os.walk(followlinks=False)``，软链会被当成空目录。
             share_dir=share_dir,
             tasks_store=tasks_store,
+            mcp_servers=mcp_configs,
         )
 
         permission_engine = PermissionEngine(
@@ -256,12 +263,6 @@ class TeaGuest:
 
         if assets is not None:
             assets.materialize_skills(self.working_directory)
-
-        mcp_configs = _merged_mcp_configs(
-            self.working_directory,
-            assets.mcp_servers if assets is not None else None,
-            room_level_servers=room_level_mcp,
-        )
 
         self.agent = Agentao(
             working_directory=self.working_directory,

@@ -37,7 +37,6 @@ import {
   scoringPathLabel,
   formatHistoryWinners,
   deriveArtifactPath,
-  classifyToolSource,
 } from "./debug_helpers.js";
 
 const MAX_TURNS_IN_MEMORY = 50;
@@ -292,12 +291,11 @@ export function createDebugPanel({ panelEl, bodyEl, clearBtnEl, sendInbound }) {
     const data = env.data || {};
     const tool = data.tool || "";
     const callId = data.call_id || `_anon_${msg.tool_calls.size}`;
-    const { source, mcp_server } = classifyToolSource(tool);
     msg.tool_calls.set(callId, {
       tool,
       args: data.args,
-      source,
-      mcp_server,
+      source: data.source || "unknown",
+      mcp_server: data.mcp_server || null,
       status: "started",
       duration_ms: null,
       error: null,
@@ -322,12 +320,11 @@ export function createDebugPanel({ panelEl, bodyEl, clearBtnEl, sendInbound }) {
       // 用 tool_complete 自带字段补一个 stub 条目，避免整条工具调用从调试面板蒸发。
       // args 在 tool_complete envelope 里没有 —— stub 不显示参数，可接受。
       const tool = data.tool || "";
-      const { source, mcp_server } = classifyToolSource(tool);
       entry = {
         tool,
         args: undefined,
-        source,
-        mcp_server,
+        source: data.source || "unknown",
+        mcp_server: data.mcp_server || null,
         status: "started",
         duration_ms: null,
         error: null,
