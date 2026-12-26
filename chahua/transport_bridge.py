@@ -23,7 +23,7 @@ from __future__ import annotations
 import logging
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable, Iterator, Mapping, Optional
+from typing import Any, Callable, Iterable, Iterator, Mapping, Optional
 
 from agentao.transport import AgentEvent, EventType, SdkTransport
 
@@ -35,7 +35,6 @@ from ._transport_artifact_attribution import (  # noqa: F401
     _normalize_share_rel,
     _should_diff_for_attribution,
     _SHELL_TOOL_NAME,
-    _MCP_TOOL_PREFIX,
 )
 from ._llm_call_records import HANDLED_EVENT_TYPES as _LLM_RECORD_EVENTS
 from ._llm_call_records import LlmCallRecords, clean_retry_fields
@@ -77,12 +76,15 @@ class ChahuaTransport(SdkTransport):
         message_artifacts: Optional[MessageArtifactRegistry] = None,
         share_dir: Optional[Path] = None,
         tasks_store: Optional[TasksStore] = None,
+        mcp_servers: Iterable[str] = (),
     ) -> None:
         # SdkTransport.on_event 在构造时绑死；我们把 _handle 注册上去。
         super().__init__(on_event=self._handle)
         self._sink: EnvelopeSink = NOOP_SINK
         self._room_id = room_id
         self._guest_name = guest_name
+        # 茶客配置的 MCP server 名 —— 判别工具来源用（:func:`classify_tool_source`）。
+        self._mcp_servers = tuple(mcp_servers)
         self._turn_id: Optional[str] = None
         self._message_id: Optional[str] = None
         # 每次 :meth:`bind` 时从 :class:`TeaGuest.speak` 接管的 active task；用 envelope
@@ -371,14 +373,17 @@ class ChahuaTransport(SdkTransport):
             tool_name = data.get("tool") or ""
             call_id = data.get("call_id")
             args = data.get("args")
+            # P6.1：MCP 来源按 tool 名判别（best-effort），不为此改 agentao event 形态。
+            # 结果随 envelope 下发，前端不再自己解析名字。
+            source, mcp_server = classify_tool_source(tool_name, self._mcp_servers)
             self.emit_chahua(
                 ChahuaEventType.TOOL_START,
-                {"tool": tool_name, "args": args, "call_id": call_id},
+                {
+                    "tool": tool_name, "args": args, "call_id": call_id,
+                    "source": source, "mcp_server": mcp_server,
+                },
             )
-            # P6.1：MCP 来源走 tool 名启发式（不变量"_classify_tool_source 仅
-            # best-effort"），不为识别 MCP 改 agentao event 形态。
             if self._message_id is not None:
-                source, mcp_server = classify_tool_source(tool_name)
                 self._recorder.record_tool_start(
                     message_id=self._message_id,
                     call_id=call_id,
@@ -405,6 +410,10 @@ class ChahuaTransport(SdkTransport):
 
         if et is EventType.TOOL_COMPLETE:
             call_id = data.get("call_id")
+            # 也带来源：切回房间前 tool_start 可能被后台路由滤掉，前端靠本帧补条目。
+            source, mcp_server = classify_tool_source(
+                data.get("tool") or "", self._mcp_servers
+            )
             self.emit_chahua(
                 ChahuaEventType.TOOL_COMPLETE,
                 {
@@ -413,6 +422,8 @@ class ChahuaTransport(SdkTransport):
                     "status": data.get("status"),
                     "duration_ms": data.get("duration_ms"),
                     "error": data.get("error"),
+                    "source": source,
+                    "mcp_server": mcp_server,
                 },
             )
             if self._message_id is not None:

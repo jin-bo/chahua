@@ -53,21 +53,35 @@ def test_classify_tool_source_builtin():
     )
 
 
-def test_classify_tool_source_mcp():
-    assert classify_tool_source("mcp__github__list_issues") == (
+@pytest.mark.parametrize(
+    "server, tool",
+    [
+        ("memory", "read_page"),
+        ("amap-maps", "maps_geo"),  # ``-`` 被上游换成 ``_``，server 段自带下划线
+        ("gl_stdio", "search"),
+        ("记忆", "查询"),  # 非 ASCII：上游追加哈希后缀
+        ("memory", "x" * 80),  # 超长：上游截断 + 哈希后缀
+    ],
+)
+def test_classify_tool_source_mcp_matches_upstream_naming(server, tool):
+    """工具名用上游真函数生成 —— 命名约定再变，这里会红。"""
+    from agentao.mcp.tool import make_mcp_tool_name
+
+    assert classify_tool_source(
+        make_mcp_tool_name(server, tool), ("other", server)
+    ) == (TOOL_SOURCE_MCP, server)
+
+
+def test_classify_tool_source_mcp_longest_server_wins():
+    assert classify_tool_source("mcp_a_b_run", ("a", "a_b")) == (
         TOOL_SOURCE_MCP,
-        "github",
-    )
-    # 单段 server 名（少见但合法）
-    assert classify_tool_source("mcp__local__tool") == (
-        TOOL_SOURCE_MCP,
-        "local",
+        "a_b",
     )
 
 
-def test_classify_tool_source_mcp_no_server():
-    """``mcp__`` 前缀但 server 段为空 —— 命名约定违规，仍归 mcp 但 server=None。"""
-    assert classify_tool_source("mcp__") == (TOOL_SOURCE_MCP, None)
+def test_classify_tool_source_mcp_unknown_server():
+    """认不出 server 时不猜（按下划线切会把 ``amap_maps`` 标成 ``amap``）。"""
+    assert classify_tool_source("mcp_amap_maps_geo") == (TOOL_SOURCE_MCP, None)
 
 
 def test_classify_tool_source_unknown():
@@ -172,7 +186,7 @@ def test_full_happy_path(tmp_path):
     # MCP 工具一条（同 call_id 内部走启发式分类前外部传入）
     rec.record_tool_start(
         message_id="msg_alice", call_id="c2",
-        tool="mcp__github__list_issues", args={"repo": "x"},
+        tool="mcp_github_list_issues", args={"repo": "x"},
         source=TOOL_SOURCE_MCP, mcp_server="github",
     )
     rec.record_message_end(message_id="msg_alice", status=STATUS_OK, seq=43)
