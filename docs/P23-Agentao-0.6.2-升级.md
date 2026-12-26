@@ -37,6 +37,7 @@ agentao 0.5.13（#449）起，`close()` 只释放自己创建的 manager，注�
 ## 5. 验收
 
 - 自动化：全量 1668 通过（`-W error::DeprecationWarning:agentao`）。
-- **未验**：桌面壳接真实 LLM、真实 GuanLan、`build:python` + `check:bundle` 出包、Windows。
+- 出包（macOS arm64，v0.1.15）：`check:bundle` 通过；包内 Python 跑 MCP / 契约 / 技能用例通过；`.app` 在全新数据目录启动并正常退出，无残留进程。
+- **未验**：桌面壳接真实 LLM、真实 GuanLan、Windows。
 
 回滚：整体还原本次提交后 `uv sync --locked`。MCP 残留会随之恢复。
