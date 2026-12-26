@@ -38,6 +38,7 @@ agentao 0.5.13（#449）起，`close()` 只释放自己创建的 manager，注�
 
 - 自动化：全量 1668 通过（`-W error::DeprecationWarning:agentao`）。
 - 出包（macOS arm64，v0.1.15）：`check:bundle` 通过；包内 Python 跑 MCP / 契约 / 技能用例通过；`.app` 在全新数据目录启动并正常退出，无残留进程。
-- **未验**：桌面壳接真实 LLM、真实 GuanLan、Windows。
+- 桌面实测（成品 `.app`、真实 LLM、真实 GuanLan，2026-12-25）：HTTP 与 stdio 两种 MCP 调用均 `ok`；切房后 stdio 子进程退出，切回重连可用；退出 App 无残留进程。
+- **未验**：Windows。
 
 回滚：整体还原本次提交后 `uv sync --locked`。MCP 残留会随之恢复。
